@@ -7,7 +7,7 @@ import { createClient, updateClient } from '@/app/actions/clients'
 
 interface Props {
   clientId?: string
-  initialData?: { name: string; company: string; email: string; address: string }
+  initialData?: { name: string; company: string; email: string; phone: string; address: string }
 }
 
 const inputClass =
@@ -28,6 +28,7 @@ export function NewClientForm({ clientId, initialData }: Props) {
       name: String(fd.get('name') ?? '').trim(),
       company: String(fd.get('company') ?? '').trim(),
       email: String(fd.get('email') ?? '').trim(),
+      phone: String(fd.get('phone') ?? '').trim(),
       address: String(fd.get('address') ?? '').trim(),
     }
 
@@ -77,6 +78,12 @@ export function NewClientForm({ clientId, initialData }: Props) {
             Email <span className="normal-case font-normal text-gray-400">(optional)</span>
           </label>
           <input type="email" id="email" name="email" defaultValue={initialData?.email ?? ''} placeholder="jane@company.com" className={inputClass} />
+        </div>
+        <div>
+          <label htmlFor="phone" className={labelClass}>
+            Phone <span className="normal-case font-normal text-gray-400">(optional)</span>
+          </label>
+          <input type="tel" id="phone" name="phone" maxLength={50} defaultValue={initialData?.phone ?? ''} placeholder="+1 555 0100" className={inputClass} />
         </div>
         <div>
           <label htmlFor="address" className={labelClass}>

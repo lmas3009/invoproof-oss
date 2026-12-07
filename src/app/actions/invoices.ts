@@ -9,7 +9,7 @@ import {
   getClient,
   type InvoiceInput,
 } from '@/lib/data'
-import { CURRENCIES, str, optStr, isDate } from './validate'
+import { CURRENCIES, TEMPLATE_VALUES, TITLE_VALUES, str, optStr, isDate, num, oneOf } from './validate'
 
 const MAX_ITEMS = 200
 
@@ -30,6 +30,16 @@ function parseInvoice(data: unknown): InvoiceInput | { error: string } {
   if (!isDate(issueDate)) return { error: 'Issue date is invalid.' }
   if (dueDate && !isDate(dueDate)) return { error: 'Due date is invalid.' }
   if (!(CURRENCIES as readonly string[]).includes(currency)) return { error: 'Unsupported currency.' }
+
+  const template = oneOf(d.template, TEMPLATE_VALUES)
+  const title = oneOf(d.title, TITLE_VALUES)
+  if (!template) return { error: 'Unknown template.' }
+  if (!title) return { error: 'Unknown invoice title.' }
+  const taxRate = num(d.taxRate ?? 0, 0, 100)
+  const shippingFee = num(d.shippingFee ?? 0, 0, 1e12)
+  const otherFee = num(d.otherFee ?? 0, 0, 1e12)
+  if (taxRate === null) return { error: 'Tax rate must be between 0 and 100%.' }
+  if (shippingFee === null || otherFee === null) return { error: 'Fees must be 0 or more.' }
 
   if (!Array.isArray(d.items) || d.items.length === 0) return { error: 'Add at least one line item.' }
   if (d.items.length > MAX_ITEMS) return { error: `At most ${MAX_ITEMS} line items.` }
@@ -57,6 +67,12 @@ function parseInvoice(data: unknown): InvoiceInput | { error: string } {
     termsAndConditions: optStr(d.termsAndConditions, 5000),
     additionalInfo: optStr(d.additionalInfo, 5000),
     contactDetails: optStr(d.contactDetails, 5000),
+    template,
+    title,
+    poNumber: optStr(d.poNumber, 64),
+    taxRate,
+    shippingFee,
+    otherFee,
     items,
   }
 }

@@ -5,6 +5,7 @@
 
 import { randomUUID } from 'node:crypto'
 import { getDb, transaction } from './db'
+import { computeTotals } from './totals'
 
 export interface Settings {
   name: string
@@ -13,13 +14,27 @@ export interface Settings {
   phone: string
   address: string
   default_currency: string
+  logo: string
+  bank_name: string
+  account_name: string
+  account_number: string
+  swift_bic: string
+  routing_code: string
+  default_template: string
+  default_tax_rate: number
 }
+
+const SETTINGS_COLUMNS = [
+  'name', 'business_name', 'email', 'phone', 'address', 'default_currency', 'logo', 'bank_name',
+  'account_name', 'account_number', 'swift_bic', 'routing_code', 'default_template', 'default_tax_rate',
+] as const satisfies readonly (keyof Settings)[]
 
 export interface Client {
   id: string
   name: string
   company: string
   email: string
+  phone: string
   address: string
 }
 
@@ -42,6 +57,12 @@ export interface Invoice {
   terms_and_conditions: string | null
   additional_info: string | null
   contact_details: string | null
+  template: string
+  title: string
+  po_number: string | null
+  tax_rate: number
+  shipping_fee: number
+  other_fee: number
   total_amount: number
   created_at: string
   updated_at: string
@@ -68,6 +89,12 @@ export interface InvoiceInput {
   termsAndConditions: string | null
   additionalInfo: string | null
   contactDetails: string | null
+  template: string
+  title: string
+  poNumber: string | null
+  taxRate: number
+  shippingFee: number
+  otherFee: number
   items: { description: string; quantity: number; unitPrice: number }[]
 }
 
@@ -78,47 +105,42 @@ function plain<T>(row: unknown): T {
 // ── Settings ────────────────────────────────────────────────────────────────
 
 export function getSettings(): Settings {
-  const row = getDb()
-    .prepare('select name, business_name, email, phone, address, default_currency from settings where id = 1')
-    .get()
+  const row = getDb().prepare(`select ${SETTINGS_COLUMNS.join(', ')} from settings where id = 1`).get()
   return plain<Settings>(row)
 }
 
 export function updateSettings(s: Settings): void {
   getDb()
-    .prepare(
-      `update settings set name = ?, business_name = ?, email = ?, phone = ?, address = ?, default_currency = ?
-       where id = 1`
-    )
-    .run(s.name, s.business_name, s.email, s.phone, s.address, s.default_currency)
+    .prepare(`update settings set ${SETTINGS_COLUMNS.map((c) => `${c} = ?`).join(', ')} where id = 1`)
+    .run(...SETTINGS_COLUMNS.map((c) => s[c]))
 }
 
 // ── Clients ─────────────────────────────────────────────────────────────────
 
 export function listClients(): Client[] {
   return getDb()
-    .prepare('select id, name, company, email, address from clients order by name collate nocase')
+    .prepare('select id, name, company, email, phone, address from clients order by name collate nocase')
     .all()
     .map((r) => plain<Client>(r))
 }
 
 export function getClient(id: string): Client | null {
-  const row = getDb().prepare('select id, name, company, email, address from clients where id = ?').get(id)
+  const row = getDb().prepare('select id, name, company, email, phone, address from clients where id = ?').get(id)
   return row ? plain<Client>(row) : null
 }
 
 export function createClient(c: Omit<Client, 'id'>): string {
   const id = randomUUID()
   getDb()
-    .prepare('insert into clients (id, name, company, email, address) values (?, ?, ?, ?, ?)')
-    .run(id, c.name, c.company, c.email, c.address)
+    .prepare('insert into clients (id, name, company, email, phone, address) values (?, ?, ?, ?, ?, ?)')
+    .run(id, c.name, c.company, c.email, c.phone, c.address)
   return id
 }
 
 export function updateClient(id: string, c: Omit<Client, 'id'>): boolean {
   const result = getDb()
-    .prepare('update clients set name = ?, company = ?, email = ?, address = ? where id = ?')
-    .run(c.name, c.company, c.email, c.address, id)
+    .prepare('update clients set name = ?, company = ?, email = ?, phone = ?, address = ? where id = ?')
+    .run(c.name, c.company, c.email, c.phone, c.address, id)
   return Number(result.changes) > 0
 }
 
@@ -181,8 +203,8 @@ function writeItems(db: ReturnType<typeof getDb>, invoiceId: string, items: Invo
   })
 }
 
-function total(items: InvoiceInput['items']): number {
-  return items.reduce((sum, item) => sum + item.quantity * item.unitPrice, 0)
+function total(d: InvoiceInput): number {
+  return computeTotals(d).total
 }
 
 export function createInvoice(d: InvoiceInput): string {
@@ -190,11 +212,13 @@ export function createInvoice(d: InvoiceInput): string {
   transaction((db) => {
     db.prepare(
       `insert into invoices (id, client_id, invoice_number, subject, issue_date, due_date, currency, notes,
-         terms_and_conditions, additional_info, contact_details, total_amount)
-       values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+         terms_and_conditions, additional_info, contact_details, template, title, po_number, tax_rate,
+         shipping_fee, other_fee, total_amount)
+       values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     ).run(
       id, d.clientId, d.invoiceNumber, d.subject, d.issueDate, d.dueDate, d.currency, d.notes,
-      d.termsAndConditions, d.additionalInfo, d.contactDetails, total(d.items)
+      d.termsAndConditions, d.additionalInfo, d.contactDetails, d.template, d.title, d.poNumber, d.taxRate,
+      d.shippingFee, d.otherFee, total(d)
     )
     writeItems(db, id, d.items)
   })
@@ -207,12 +231,14 @@ export function updateInvoice(id: string, d: InvoiceInput): boolean {
       .prepare(
         `update invoices set client_id = ?, invoice_number = ?, subject = ?, issue_date = ?, due_date = ?,
            currency = ?, notes = ?, terms_and_conditions = ?, additional_info = ?, contact_details = ?,
+           template = ?, title = ?, po_number = ?, tax_rate = ?, shipping_fee = ?, other_fee = ?,
            total_amount = ?, updated_at = datetime('now')
          where id = ?`
       )
       .run(
         d.clientId, d.invoiceNumber, d.subject, d.issueDate, d.dueDate, d.currency, d.notes,
-        d.termsAndConditions, d.additionalInfo, d.contactDetails, total(d.items), id
+        d.termsAndConditions, d.additionalInfo, d.contactDetails, d.template, d.title, d.poNumber,
+        d.taxRate, d.shippingFee, d.otherFee, total(d), id
       )
     if (Number(result.changes) === 0) return false
     db.prepare('delete from invoice_items where invoice_id = ?').run(id)

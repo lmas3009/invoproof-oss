@@ -20,6 +20,7 @@ function parseClient(data: unknown): Omit<Client, 'id'> | { error: string } {
     name: str(d.name, 200),
     company: str(d.company, 200),
     email: str(d.email, 320),
+    phone: str(d.phone, 50),
     address: str(d.address, 1000),
   }
   if (!client.name) return { error: 'Name is required.' }

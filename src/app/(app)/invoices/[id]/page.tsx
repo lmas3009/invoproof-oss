@@ -2,6 +2,7 @@ import { notFound } from 'next/navigation'
 import Link from 'next/link'
 import { getInvoice, getSettings } from '@/lib/data'
 import { formatMoney } from '@/lib/format'
+import { computeTotals, titleLabel, TEMPLATES } from '@/lib/totals'
 import { PDFDownloadButton } from '@/components/PDFDownloadButton'
 import { DeleteButton } from '@/components/DeleteButton'
 import { deleteInvoice } from '@/app/actions/invoices'
@@ -18,6 +19,18 @@ export default async function InvoiceDetailPage({ params }: Props) {
   const { invoice, items, client } = found
   const settings = getSettings()
   const money = (n: number) => formatMoney(n, invoice.currency)
+  const totals = computeTotals({
+    items: items.map((i) => ({ quantity: i.quantity, unitPrice: i.unit_price })),
+    taxRate: invoice.tax_rate,
+    shippingFee: invoice.shipping_fee,
+    otherFee: invoice.other_fee,
+  })
+  const breakdown: [string, number][] = [
+    ['Subtotal', totals.subtotal],
+    ...(invoice.tax_rate > 0 ? [[`Tax (${invoice.tax_rate}%)`, totals.tax] as [string, number]] : []),
+    ...(invoice.shipping_fee > 0 ? [['Shipping', invoice.shipping_fee] as [string, number]] : []),
+    ...(invoice.other_fee > 0 ? [['Other fees', invoice.other_fee] as [string, number]] : []),
+  ]
 
   const sections: [string, string | null][] = [
     ['Notes', invoice.notes],
@@ -51,13 +64,7 @@ export default async function InvoiceDetailPage({ params }: Props) {
           <PDFDownloadButton
             invoice={invoice}
             items={items}
-            from={{
-              name: settings.name,
-              business_name: settings.business_name,
-              email: settings.email,
-              phone: settings.phone,
-              address: settings.address,
-            }}
+            from={settings}
             client={client}
           />
         </div>
@@ -78,6 +85,18 @@ export default async function InvoiceDetailPage({ params }: Props) {
           <div>
             <p className="text-xs text-gray-400 uppercase font-medium tracking-wide mb-1">Currency</p>
             <p className="text-gray-700">{invoice.currency}</p>
+          </div>
+          {invoice.po_number && (
+            <div>
+              <p className="text-xs text-gray-400 uppercase font-medium tracking-wide mb-1">PO number</p>
+              <p className="text-gray-700">{invoice.po_number}</p>
+            </div>
+          )}
+          <div>
+            <p className="text-xs text-gray-400 uppercase font-medium tracking-wide mb-1">PDF</p>
+            <p className="text-gray-700">
+              {titleLabel(invoice.title)} · {TEMPLATES.find((t) => t.value === invoice.template)?.label ?? 'Minimal'}
+            </p>
           </div>
         </div>
 
@@ -102,6 +121,13 @@ export default async function InvoiceDetailPage({ params }: Props) {
               ))}
             </tbody>
             <tfoot>
+              {breakdown.length > 1 &&
+                breakdown.map(([label, value], i) => (
+                  <tr key={label}>
+                    <td colSpan={3} className={`${i === 0 ? 'pt-4' : 'pt-1'} text-right text-gray-500`}>{label}</td>
+                    <td className={`${i === 0 ? 'pt-4' : 'pt-1'} text-right text-gray-700`}>{money(value)}</td>
+                  </tr>
+                ))}
               <tr>
                 <td colSpan={3} className="pt-4 text-right font-semibold text-gray-700">Total</td>
                 <td className="pt-4 text-right font-bold text-brand text-base">{money(invoice.total_amount)}</td>

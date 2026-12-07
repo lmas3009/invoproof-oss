@@ -66,11 +66,47 @@ create table if not exists invoice_items (
 create index if not exists invoice_items_by_invoice on invoice_items(invoice_id, position);
 `
 
+// Columns added after the first release. Existing databases get them via
+// `alter table` on startup; append new entries here, never remove or reorder.
+const ADDED_COLUMNS: Record<string, [column: string, definition: string][]> = {
+  settings: [
+    ['logo', "text not null default ''"], // data:image/png|jpeg;base64,…
+    ['bank_name', "text not null default ''"],
+    ['account_name', "text not null default ''"],
+    ['account_number', "text not null default ''"],
+    ['swift_bic', "text not null default ''"],
+    ['routing_code', "text not null default ''"], // IFSC / routing / sort code
+    ['default_template', "text not null default 'minimal'"],
+    ['default_tax_rate', 'real not null default 0'],
+  ],
+  clients: [['phone', "text not null default ''"]],
+  invoices: [
+    ['template', "text not null default 'minimal'"], // minimal | classic
+    ['title', "text not null default 'invoice'"], // invoice | proforma
+    ['po_number', 'text'],
+    ['tax_rate', 'real not null default 0'], // percent, e.g. 10 = 10%
+    ['shipping_fee', 'real not null default 0'],
+    ['other_fee', 'real not null default 0'],
+  ],
+}
+
+function addMissingColumns(db: DatabaseSync) {
+  for (const [table, columns] of Object.entries(ADDED_COLUMNS)) {
+    const existing = new Set(
+      (db.prepare(`pragma table_info(${table})`).all() as { name: string }[]).map((c) => c.name)
+    )
+    for (const [column, definition] of columns) {
+      if (!existing.has(column)) db.exec(`alter table ${table} add column ${column} ${definition}`)
+    }
+  }
+}
+
 function open(): DatabaseSync {
   fs.mkdirSync(path.dirname(DB_PATH), { recursive: true })
   const db = new DatabaseSync(DB_PATH)
   db.exec('pragma journal_mode = wal; pragma foreign_keys = on; pragma busy_timeout = 5000;')
   db.exec(SCHEMA)
+  addMissingColumns(db)
   return db
 }
 

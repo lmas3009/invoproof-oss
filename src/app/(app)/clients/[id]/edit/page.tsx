@@ -15,7 +15,7 @@ export default async function EditClientPage({ params }: { params: Promise<{ id:
     <div>
       <NewClientForm
         clientId={client.id}
-        initialData={{ name: client.name, company: client.company, email: client.email, address: client.address }}
+        initialData={{ name: client.name, company: client.company, email: client.email, phone: client.phone, address: client.address }}
       />
       <div className="px-4 sm:px-8 pb-8 max-w-xl">
         <DeleteButton

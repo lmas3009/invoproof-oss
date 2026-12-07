@@ -31,6 +31,12 @@ export default async function EditInvoicePage({ params }: Props) {
         termsAndConditions: invoice.terms_and_conditions ?? '',
         additionalInfo: invoice.additional_info ?? '',
         contactDetails: invoice.contact_details ?? '',
+        template: invoice.template,
+        title: invoice.title,
+        poNumber: invoice.po_number ?? '',
+        taxRate: Number(invoice.tax_rate),
+        shippingFee: Number(invoice.shipping_fee),
+        otherFee: Number(invoice.other_fee),
       }}
       initialItems={items.map((item) => ({
         description: item.description,

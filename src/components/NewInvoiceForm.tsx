@@ -4,6 +4,7 @@ import { useState, useTransition, useEffect, useRef } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { createInvoice, updateInvoice } from '@/app/actions/invoices'
+import { computeTotals, TEMPLATES, TITLES } from '@/lib/totals'
 
 function AutoResizeTextarea({
   value,
@@ -56,12 +57,20 @@ interface InitialData {
   termsAndConditions: string
   additionalInfo: string
   contactDetails: string
+  template: string
+  title: string
+  poNumber: string
+  taxRate: number
+  shippingFee: number
+  otherFee: number
 }
 
 interface Props {
   clients: Client[]
   defaultInvoiceNumber: string
   defaultCurrency?: string
+  defaultTemplate?: string
+  defaultTaxRate?: number
   invoiceId?: string
   initialData?: InitialData
   initialItems?: LineItem[]
@@ -72,7 +81,23 @@ const CURRENCIES = [
   { value: 'INR', label: 'INR', symbol: '₹' },
 ]
 
-export function NewInvoiceForm({ clients, defaultInvoiceNumber, defaultCurrency, invoiceId, initialData, initialItems }: Props) {
+// Number inputs keep their raw text so typing "1." or clearing the field works.
+const toNumber = (raw: string) => {
+  const n = parseFloat(raw)
+  return Number.isFinite(n) && n > 0 ? n : 0
+}
+const fromNumber = (n: number | undefined) => (n ? String(n) : '')
+
+export function NewInvoiceForm({
+  clients,
+  defaultInvoiceNumber,
+  defaultCurrency,
+  defaultTemplate,
+  defaultTaxRate,
+  invoiceId,
+  initialData,
+  initialItems,
+}: Props) {
   const router = useRouter()
   const isEdit = !!invoiceId
   const [isPending, startTransition] = useTransition()
@@ -85,9 +110,19 @@ export function NewInvoiceForm({ clients, defaultInvoiceNumber, defaultCurrency,
   const [showTerms, setShowTerms] = useState(!!initialData?.termsAndConditions)
   const [showAdditionalInfo, setShowAdditionalInfo] = useState(!!initialData?.additionalInfo)
   const [showContactDetails, setShowContactDetails] = useState(!!initialData?.contactDetails)
+  const [template, setTemplate] = useState(initialData?.template ?? defaultTemplate ?? 'minimal')
+  const [title, setTitle] = useState(initialData?.title ?? 'invoice')
+  const [taxRate, setTaxRate] = useState(fromNumber(initialData ? initialData.taxRate : defaultTaxRate))
+  const [shippingFee, setShippingFee] = useState(fromNumber(initialData?.shippingFee))
+  const [otherFee, setOtherFee] = useState(fromNumber(initialData?.otherFee))
 
   const today = new Date().toISOString().split('T')[0]
-  const subtotal = items.reduce((sum, item) => sum + item.quantity * item.unitPrice, 0)
+  const totals = computeTotals({
+    items,
+    taxRate: toNumber(taxRate),
+    shippingFee: toNumber(shippingFee),
+    otherFee: toNumber(otherFee),
+  })
   const currencySymbol = CURRENCIES.find((c) => c.value === currency)?.symbol ?? '$'
 
   function addItem() {
@@ -130,6 +165,8 @@ export function NewInvoiceForm({ clients, defaultInvoiceNumber, defaultCurrency,
     const additionalInfo = (fd.get('additionalInfo') as string) || undefined
     const subject = (fd.get('subject') as string) || undefined
     const contactDetails = (fd.get('contactDetails') as string) || undefined
+    const poNumber = (fd.get('poNumber') as string) || undefined
+    if (toNumber(taxRate) > 100) return setError('Tax rate must be between 0 and 100%.')
 
     if (!clientId) return setError('Please select a client.')
     if (!invoiceNumber) return setError('Invoice number is required.')
@@ -138,7 +175,12 @@ export function NewInvoiceForm({ clients, defaultInvoiceNumber, defaultCurrency,
       return setError('All line items must have a description.')
 
     startTransition(async () => {
-      const payload = { clientId, invoiceNumber, subject, issueDate, dueDate, currency, notes, termsAndConditions, additionalInfo, contactDetails, items }
+      const payload = {
+        clientId, invoiceNumber, subject, issueDate, dueDate, currency, notes, termsAndConditions,
+        additionalInfo, contactDetails, poNumber, template, title,
+        taxRate: toNumber(taxRate), shippingFee: toNumber(shippingFee), otherFee: toNumber(otherFee),
+        items,
+      }
       const result = isEdit
         ? await updateInvoice(invoiceId!, payload)
         : await createInvoice(payload)
@@ -168,6 +210,54 @@ export function NewInvoiceForm({ clients, defaultInvoiceNumber, defaultCurrency,
           {error}
         </div>
       )}
+
+      {/* Layout */}
+      <div className="bg-white rounded-xl border border-gray-200 p-6 mb-6 space-y-5">
+        <h2 className="text-sm font-semibold text-gray-700">PDF layout</h2>
+        <div>
+          <p className="text-xs text-gray-500 font-medium uppercase tracking-wide mb-2">Template</p>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            {TEMPLATES.map((t) => (
+              <button
+                key={t.value}
+                type="button"
+                onClick={() => setTemplate(t.value)}
+                aria-pressed={template === t.value}
+                className={`text-left rounded-lg border px-4 py-3 transition-colors ${
+                  template === t.value ? 'border-brand ring-2 ring-brand/30 bg-brand-hover' : 'border-gray-300 hover:bg-gray-50'
+                }`}
+              >
+                <span className="flex items-center gap-2">
+                  <span
+                    className={`inline-block w-6 h-4 rounded-sm ${t.value === 'classic' ? 'bg-brand' : 'bg-gray-900'}`}
+                    aria-hidden
+                  />
+                  <span className="text-sm font-semibold text-gray-900">{t.label}</span>
+                </span>
+                <span className="block text-xs text-gray-500 mt-1">{t.description}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+        <div>
+          <p className="text-xs text-gray-500 font-medium uppercase tracking-wide mb-2">Title</p>
+          <div className="flex flex-wrap gap-2">
+            {TITLES.map((t) => (
+              <button
+                key={t.value}
+                type="button"
+                onClick={() => setTitle(t.value)}
+                aria-pressed={title === t.value}
+                className={`px-4 py-1.5 rounded-lg text-sm font-medium border transition-colors ${
+                  title === t.value ? 'bg-brand text-white border-brand' : 'bg-white text-gray-600 border-gray-300 hover:bg-gray-50'
+                }`}
+              >
+                {t.label}
+              </button>
+            ))}
+          </div>
+        </div>
+      </div>
 
       {/* Invoice details */}
       <div className="bg-white rounded-xl border border-gray-200 p-6 mb-6 space-y-5">
@@ -273,6 +363,24 @@ export function NewInvoiceForm({ clients, defaultInvoiceNumber, defaultCurrency,
               className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm text-gray-900 focus:outline-none focus:ring-2 focus:ring-brand"
             />
           </div>
+        </div>
+
+        <div>
+          <label
+            htmlFor="poNumber"
+            className="block text-xs text-gray-500 font-medium uppercase tracking-wide mb-1.5"
+          >
+            PO number{' '}
+            <span className="normal-case font-normal text-gray-400">(optional, your client&apos;s purchase order)</span>
+          </label>
+          <input
+            type="text"
+            id="poNumber"
+            name="poNumber"
+            maxLength={64}
+            defaultValue={initialData?.poNumber ?? ''}
+            className="w-full sm:w-1/2 rounded-lg border border-gray-300 px-3 py-2 text-sm text-gray-900 focus:outline-none focus:ring-2 focus:ring-brand"
+          />
         </div>
 
         {/* Currency */}
@@ -402,11 +510,61 @@ export function NewInvoiceForm({ clients, defaultInvoiceNumber, defaultCurrency,
           + Add line item
         </button>
 
-        <div className="mt-6 pt-4 border-t border-gray-100 flex justify-end gap-4 text-sm">
-          <span className="text-gray-500">Total</span>
-          <span className="font-bold text-gray-900 min-w-[90px] text-right">
-            {currencySymbol}{subtotal.toFixed(2)}
-          </span>
+        <div className="mt-6 pt-5 border-t border-gray-100 grid grid-cols-1 sm:grid-cols-2 gap-6">
+          <div className="grid grid-cols-3 gap-3 content-start">
+            {[
+              { id: 'taxRate', label: 'Tax %', value: taxRate, set: setTaxRate, max: 100 },
+              { id: 'shippingFee', label: `Shipping (${currencySymbol})`, value: shippingFee, set: setShippingFee },
+              { id: 'otherFee', label: `Other fees (${currencySymbol})`, value: otherFee, set: setOtherFee },
+            ].map((f) => (
+              <div key={f.id}>
+                <label htmlFor={f.id} className="block text-xs text-gray-400 uppercase font-medium tracking-wide mb-1.5">
+                  {f.label}
+                </label>
+                <input
+                  id={f.id}
+                  type="number"
+                  inputMode="decimal"
+                  min={0}
+                  max={f.max}
+                  step={0.01}
+                  placeholder="0"
+                  value={f.value}
+                  onChange={(e) => f.set(e.target.value)}
+                  className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm text-gray-900 focus:outline-none focus:ring-2 focus:ring-brand"
+                />
+              </div>
+            ))}
+          </div>
+
+          <dl className="text-sm space-y-1.5 sm:pl-6">
+            <div className="flex justify-between">
+              <dt className="text-gray-500">Subtotal</dt>
+              <dd className="text-gray-900">{currencySymbol}{totals.subtotal.toFixed(2)}</dd>
+            </div>
+            {toNumber(taxRate) > 0 && (
+              <div className="flex justify-between">
+                <dt className="text-gray-500">Tax ({toNumber(taxRate)}%)</dt>
+                <dd className="text-gray-900">{currencySymbol}{totals.tax.toFixed(2)}</dd>
+              </div>
+            )}
+            {toNumber(shippingFee) > 0 && (
+              <div className="flex justify-between">
+                <dt className="text-gray-500">Shipping</dt>
+                <dd className="text-gray-900">{currencySymbol}{toNumber(shippingFee).toFixed(2)}</dd>
+              </div>
+            )}
+            {toNumber(otherFee) > 0 && (
+              <div className="flex justify-between">
+                <dt className="text-gray-500">Other fees</dt>
+                <dd className="text-gray-900">{currencySymbol}{toNumber(otherFee).toFixed(2)}</dd>
+              </div>
+            )}
+            <div className="flex justify-between pt-2 mt-1 border-t border-gray-100">
+              <dt className="font-semibold text-gray-700">Total</dt>
+              <dd className="font-bold text-gray-900">{currencySymbol}{totals.total.toFixed(2)}</dd>
+            </div>
+          </dl>
         </div>
       </div>
 

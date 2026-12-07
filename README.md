@@ -10,11 +10,13 @@ A simple invoice generator that runs on your own computer. Add your clients, cre
 
 ## Features
 
-- Clients: name, company, email, address
-- Invoices: line items (with qty and unit price, or a flat amount), subject, issue and due dates, USD or INR, plus optional notes, terms, additional info, and contact details
+- Clients: name, company, email, phone, address
+- Invoices: line items (with qty and unit price, or a flat amount), subject, issue and due dates, PO number, USD or INR, tax rate, shipping and other fees, plus optional notes, terms, additional info, and contact details
+- Two PDF templates, picked per invoice: **Minimal** (black and white, serif title) and **Classic** (green table and total box)
+- Title as "Invoice" or "Pro forma invoice" (Classic shows an "Estimated total" for pro forma)
 - Automatic invoice numbering (`INV-2026-001`, `INV-2026-002`, …)
 - One-click PDF download
-- Settings for your own name, business, and address, shown on every PDF
+- Settings for your name, business, address, logo (PNG/JPEG) and bank/payment details, shown on every PDF, plus a default currency, template and tax rate
 
 ## Requirements
 
