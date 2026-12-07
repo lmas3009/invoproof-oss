@@ -1,50 +1,29 @@
-import { createServerClient } from '@supabase/ssr'
-import { NextRequest, NextResponse } from 'next/server'
+import { NextResponse } from 'next/server'
+import type { NextRequest } from 'next/server'
 
-const protectedPaths = ['/dashboard', '/invoices', '/clients', '/profile']
-const authPaths = ['/login', '/signup']
+// There's no login, so every request must come from this computer, addressed
+// to a loopback hostname.
+//
+// Binding to 127.0.0.1 (see package.json) keeps other machines out. This check
+// covers the remaining hole, DNS rebinding: a malicious website points its own
+// domain at 127.0.0.1, so your browser treats the app as same-origin with that
+// site and lets it read pages and call server actions. In that attack the Host
+// header is the attacker's domain, so rejecting non-loopback hosts stops it.
+const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]'])
 
-export async function proxy(req: NextRequest) {
-  let response = NextResponse.next({ request: req })
+function hostname(hostHeader: string): string {
+  const host = hostHeader.trim().toLowerCase()
+  if (host.startsWith('[')) return host.slice(0, host.indexOf(']') + 1) // IPv6 literal
+  return host.split(':')[0]
+}
 
-  const supabase = createServerClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
-    {
-      cookies: {
-        getAll() {
-          return req.cookies.getAll()
-        },
-        setAll(cookiesToSet) {
-          cookiesToSet.forEach(({ name, value }) => req.cookies.set(name, value))
-          response = NextResponse.next({ request: req })
-          cookiesToSet.forEach(({ name, value, options }) =>
-            response.cookies.set(name, value, options)
-          )
-        },
-      },
-    }
-  )
-
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
-
-  const { pathname } = req.nextUrl
-  const isProtected = protectedPaths.some((p) => pathname.startsWith(p))
-  const isAuthPage = authPaths.some((p) => pathname.startsWith(p))
-
-  if (isProtected && !user) {
-    return NextResponse.redirect(new URL('/login', req.url))
+export function proxy(request: NextRequest) {
+  if (!LOOPBACK_HOSTS.has(hostname(request.headers.get('host') ?? ''))) {
+    return new NextResponse('InvoProof only accepts requests to localhost / 127.0.0.1.', { status: 403 })
   }
-
-  if (isAuthPage && user) {
-    return NextResponse.redirect(new URL('/dashboard', req.url))
-  }
-
-  return response
+  return NextResponse.next()
 }
 
 export const config = {
-  matcher: ['/((?!api|_next/static|_next/image|favicon.ico|.*\\.png$).*)'],
+  matcher: '/:path*',
 }

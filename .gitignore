@@ -32,7 +32,6 @@ yarn-error.log*
 
 # env files (can opt-in for committing if needed)
 .env*
-!.env.example
 
 # vercel
 .vercel
@@ -41,5 +40,9 @@ yarn-error.log*
 *.tsbuildinfo
 next-env.d.ts
 
-/python_run
-ngrok.exe
+
+# local database (your invoices live here — back it up, never commit it)
+/data/
+*.db
+*.db-wal
+*.db-shm

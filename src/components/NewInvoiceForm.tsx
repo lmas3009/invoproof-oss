@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, useTransition, useEffect, useRef } from 'react'
+import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { createInvoice, updateInvoice } from '@/app/actions/invoices'
 
@@ -34,8 +35,7 @@ function AutoResizeTextarea({
 interface Client {
   id: string
   name: string
-  email: string
-  company: string | null
+  company: string
 }
 
 interface LineItem {
@@ -61,6 +61,7 @@ interface InitialData {
 interface Props {
   clients: Client[]
   defaultInvoiceNumber: string
+  defaultCurrency?: string
   invoiceId?: string
   initialData?: InitialData
   initialItems?: LineItem[]
@@ -71,7 +72,7 @@ const CURRENCIES = [
   { value: 'INR', label: 'INR', symbol: '₹' },
 ]
 
-export function NewInvoiceForm({ clients, defaultInvoiceNumber, invoiceId, initialData, initialItems }: Props) {
+export function NewInvoiceForm({ clients, defaultInvoiceNumber, defaultCurrency, invoiceId, initialData, initialItems }: Props) {
   const router = useRouter()
   const isEdit = !!invoiceId
   const [isPending, startTransition] = useTransition()
@@ -79,7 +80,7 @@ export function NewInvoiceForm({ clients, defaultInvoiceNumber, invoiceId, initi
   const [items, setItems] = useState<LineItem[]>(
     initialItems ?? [{ description: '', quantity: 1, unitPrice: 0, isSimple: false }]
   )
-  const [currency, setCurrency] = useState(initialData?.currency ?? 'USD')
+  const [currency, setCurrency] = useState(initialData?.currency ?? defaultCurrency ?? 'USD')
   const [showNotes, setShowNotes] = useState(!!initialData?.notes)
   const [showTerms, setShowTerms] = useState(!!initialData?.termsAndConditions)
   const [showAdditionalInfo, setShowAdditionalInfo] = useState(!!initialData?.additionalInfo)
@@ -145,6 +146,7 @@ export function NewInvoiceForm({ clients, defaultInvoiceNumber, invoiceId, initi
         setError(result.error)
       } else {
         router.push(`/invoices/${result.id}`)
+        router.refresh()
       }
     })
   }
@@ -152,12 +154,12 @@ export function NewInvoiceForm({ clients, defaultInvoiceNumber, invoiceId, initi
   return (
     <form onSubmit={handleSubmit} className="p-4 sm:p-8 max-w-3xl">
       <div className="mb-8">
-        <a
+        <Link
           href={isEdit ? `/invoices/${invoiceId}` : '/invoices'}
           className="text-sm text-gray-500 hover:text-gray-700 inline-block mb-6"
         >
           {isEdit ? '← Invoice' : '← Invoices'}
-        </a>
+        </Link>
         <h1 className="text-2xl font-bold text-gray-900">{isEdit ? 'Edit invoice' : 'New invoice'}</h1>
       </div>
 
@@ -181,9 +183,9 @@ export function NewInvoiceForm({ clients, defaultInvoiceNumber, invoiceId, initi
           {clients.length === 0 ? (
             <p className="text-sm text-gray-500">
               No clients yet.{' '}
-              <a href="/clients/new" className="text-brand hover:underline">
+              <Link href="/clients/new" className="text-brand hover:underline">
                 Add a client first.
-              </a>
+              </Link>
             </p>
           ) : (
             <select
@@ -565,12 +567,12 @@ export function NewInvoiceForm({ clients, defaultInvoiceNumber, invoiceId, initi
       )}
 
       <div className="flex gap-3 justify-end mt-4">
-        <a
+        <Link
           href={isEdit ? `/invoices/${invoiceId}` : '/invoices'}
           className="px-4 py-2 border border-gray-300 text-gray-700 rounded-lg text-sm font-medium hover:bg-gray-50 transition-colors"
         >
           Cancel
-        </a>
+        </Link>
         <button
           type="submit"
           disabled={isPending || clients.length === 0}

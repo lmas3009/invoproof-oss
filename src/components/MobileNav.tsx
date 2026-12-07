@@ -2,7 +2,6 @@
 
 import { useState, useEffect } from 'react'
 import Link from 'next/link'
-import { usePathname } from 'next/navigation'
 import { Logo } from '@/components/Logo'
 
 interface NavLink {
@@ -10,22 +9,14 @@ interface NavLink {
   label: string
 }
 
-interface Props {
-  navLinks: NavLink[]
-  signOutAction: () => Promise<never>
-}
-
-export function MobileNav({ navLinks, signOutAction }: Props) {
+export function MobileNav({ navLinks }: { navLinks: NavLink[] }) {
   const [open, setOpen] = useState(false)
-  const pathname = usePathname()
-
-  useEffect(() => {
-    setOpen(false)
-  }, [pathname])
 
   useEffect(() => {
     document.body.style.overflow = open ? 'hidden' : ''
-    return () => { document.body.style.overflow = '' }
+    return () => {
+      document.body.style.overflow = ''
+    }
   }, [open])
 
   return (
@@ -43,12 +34,7 @@ export function MobileNav({ navLinks, signOutAction }: Props) {
         </button>
       </header>
 
-      {open && (
-        <div
-          className="fixed inset-0 bg-black/40 z-40 md:hidden"
-          onClick={() => setOpen(false)}
-        />
-      )}
+      {open && <div className="fixed inset-0 bg-black/40 z-40 md:hidden" onClick={() => setOpen(false)} />}
 
       <div
         className={`fixed top-0 left-0 h-full w-64 bg-white z-50 flex flex-col shadow-xl transition-transform duration-200 ease-out md:hidden ${
@@ -73,23 +59,13 @@ export function MobileNav({ navLinks, signOutAction }: Props) {
             <Link
               key={link.href}
               href={link.href}
+              onClick={() => setOpen(false)}
               className="flex items-center px-3 py-2.5 rounded-lg text-sm text-gray-700 hover:bg-brand-hover hover:text-brand transition-colors"
             >
               {link.label}
             </Link>
           ))}
         </nav>
-
-        <div className="px-3 py-4 border-t border-gray-100">
-          <form action={signOutAction}>
-            <button
-              type="submit"
-              className="w-full text-left px-3 py-2.5 rounded-lg text-sm text-gray-500 hover:bg-gray-50 hover:text-gray-700 transition-colors"
-            >
-              Sign out
-            </button>
-          </form>
-        </div>
       </div>
     </>
   )

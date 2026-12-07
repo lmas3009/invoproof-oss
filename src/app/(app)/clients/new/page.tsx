@@ -1,13 +1,7 @@
-import { redirect } from 'next/navigation'
-import { createClient } from '@/lib/supabase/server'
 import { NewClientForm } from '@/components/NewClientForm'
 
-export default async function NewClientPage() {
-  const supabase = await createClient()
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
-  if (!user) redirect('/login')
+export const metadata = { title: 'Add client' }
 
+export default function NewClientPage() {
   return <NewClientForm />
 }

@@ -1,59 +1,60 @@
 'use server'
 
 import { revalidatePath } from 'next/cache'
-import { createClient } from '@/lib/supabase/server'
-import { encryptClient } from '@/lib/crypto'
+import { redirect } from 'next/navigation'
+import {
+  createClient as dbCreateClient,
+  updateClient as dbUpdateClient,
+  deleteClient as dbDeleteClient,
+  countInvoicesForClient,
+  type Client,
+} from '@/lib/data'
+import { str, isEmail } from './validate'
 
-export async function createClient_action(data: {
-  name: string
-  email: string
-  company?: string
-}): Promise<{ id: string } | { error: string }> {
-  const supabase = await createClient()
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
-  if (!user) return { error: 'Unauthorized' }
+type Result = { id: string } | { error: string }
 
-  const encrypted = encryptClient({ name: data.name, email: data.email, company: data.company })
-
-  const { data: client, error } = await supabase
-    .from('clients')
-    .insert({
-      user_id: user.id,
-      ...encrypted,
-    })
-    .select('id')
-    .single()
-
-  if (error || !client) return { error: error?.message ?? 'Failed to create client' }
-
-  revalidatePath('/clients')
-  revalidatePath('/invoices/new')
-  return { id: client.id }
+function parseClient(data: unknown): Omit<Client, 'id'> | { error: string } {
+  if (!data || typeof data !== 'object') return { error: 'Invalid request' }
+  const d = data as Record<string, unknown>
+  const client = {
+    name: str(d.name, 200),
+    company: str(d.company, 200),
+    email: str(d.email, 320),
+    address: str(d.address, 1000),
+  }
+  if (!client.name) return { error: 'Name is required.' }
+  if (client.email && !isEmail(client.email)) return { error: 'Please enter a valid email address.' }
+  return client
 }
 
-export async function updateClient_action(
-  clientId: string,
-  data: { name: string; email: string; company?: string }
-): Promise<{ id: string } | { error: string }> {
-  const supabase = await createClient()
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
-  if (!user) return { error: 'Unauthorized' }
-
-  const encrypted = encryptClient({ name: data.name, email: data.email, company: data.company })
-
-  const { error } = await supabase
-    .from('clients')
-    .update(encrypted)
-    .eq('id', clientId)
-    .eq('user_id', user.id)
-
-  if (error) return { error: error.message }
-
+export async function createClient(data: unknown): Promise<Result> {
+  const parsed = parseClient(data)
+  if ('error' in parsed) return parsed
+  const id = dbCreateClient(parsed)
   revalidatePath('/clients')
   revalidatePath('/invoices/new')
-  return { id: clientId }
+  return { id }
+}
+
+export async function updateClient(clientId: string, data: unknown): Promise<Result> {
+  const parsed = parseClient(data)
+  if ('error' in parsed) return parsed
+  const id = str(clientId, 64)
+  if (!dbUpdateClient(id, parsed)) return { error: 'Client not found.' }
+  revalidatePath('/clients')
+  revalidatePath('/invoices', 'layout')
+  return { id }
+}
+
+export async function deleteClient(clientId: string): Promise<{ error: string } | never> {
+  const id = str(clientId, 64)
+  const count = countInvoicesForClient(id)
+  if (count > 0) {
+    return {
+      error: `This client has ${count} invoice${count === 1 ? '' : 's'}. Delete ${count === 1 ? 'it' : 'them'} first.`,
+    }
+  }
+  dbDeleteClient(id)
+  revalidatePath('/clients')
+  redirect('/clients')
 }

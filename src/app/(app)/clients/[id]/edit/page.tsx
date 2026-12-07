@@ -1,31 +1,29 @@
-import { notFound, redirect } from 'next/navigation'
-import { createClient } from '@/lib/supabase/server'
-import { decryptClient } from '@/lib/crypto'
+import { notFound } from 'next/navigation'
+import { getClient } from '@/lib/data'
 import { NewClientForm } from '@/components/NewClientForm'
+import { DeleteButton } from '@/components/DeleteButton'
+import { deleteClient } from '@/app/actions/clients'
+
+export const metadata = { title: 'Edit client' }
 
 export default async function EditClientPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
-  const supabase = await createClient()
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
-  if (!user) redirect('/login')
-
-  const { data: raw } = await supabase
-    .from('clients')
-    .select('id, name, email, company')
-    .eq('id', id)
-    .eq('user_id', user.id)
-    .single()
-
-  if (!raw) notFound()
-
-  const client = decryptClient(raw)
+  const client = getClient(id)
+  if (!client) notFound()
 
   return (
-    <NewClientForm
-      clientId={client.id}
-      initialData={{ name: client.name, email: client.email ?? '', company: client.company }}
-    />
+    <div>
+      <NewClientForm
+        clientId={client.id}
+        initialData={{ name: client.name, company: client.company, email: client.email, address: client.address }}
+      />
+      <div className="px-4 sm:px-8 pb-8 max-w-xl">
+        <DeleteButton
+          action={deleteClient.bind(null, id)}
+          label="Delete client"
+          confirmText="Delete this client permanently?"
+        />
+      </div>
+    </div>
   )
 }

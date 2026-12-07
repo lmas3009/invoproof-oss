@@ -1,21 +1,10 @@
 import Link from 'next/link'
-import { redirect } from 'next/navigation'
-import { createClient } from '@/lib/supabase/server'
-import { decryptClient } from '@/lib/crypto'
+import { listClients } from '@/lib/data'
 
-export default async function ClientsPage() {
-  const supabase = await createClient()
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
-  if (!user) redirect('/login')
+export const metadata = { title: 'Clients' }
 
-  const { data: rawClients } = await supabase
-    .from('clients')
-    .select('id, name, email, company, created_at')
-    .eq('user_id', user.id)
-
-  const clients = (rawClients ?? []).map(decryptClient).sort((a, b) => a.name.localeCompare(b.name))
+export default function ClientsPage() {
+  const clients = listClients()
 
   return (
     <div className="p-4 sm:p-8 max-w-4xl">
@@ -29,7 +18,7 @@ export default async function ClientsPage() {
         </Link>
       </div>
 
-      {!clients?.length ? (
+      {clients.length === 0 ? (
         <div className="bg-white rounded-xl border border-gray-200 p-8 text-center">
           <p className="text-gray-400 text-sm">
             No clients yet.{' '}
@@ -41,39 +30,32 @@ export default async function ClientsPage() {
       ) : (
         <div className="bg-white rounded-xl border border-gray-200 overflow-hidden">
           <div className="overflow-x-auto">
-          <table className="w-full text-sm min-w-[480px]">
-            <thead>
-              <tr className="border-b border-gray-100 bg-gray-50">
-                <th className="text-left px-6 py-3 text-xs font-medium text-gray-500 uppercase tracking-wide">
-                  Name
-                </th>
-                <th className="text-left px-6 py-3 text-xs font-medium text-gray-500 uppercase tracking-wide">
-                  Email
-                </th>
-                <th className="text-left px-6 py-3 text-xs font-medium text-gray-500 uppercase tracking-wide">
-                  Company
-                </th>
-                <th className="px-6 py-3" />
-              </tr>
-            </thead>
-            <tbody>
-              {clients.map((client) => (
-                <tr key={client.id} className="border-b border-gray-50 hover:bg-gray-50">
-                  <td className="px-6 py-4 font-medium text-gray-900">{client.name}</td>
-                  <td className="px-6 py-4 text-gray-600">{client.email}</td>
-                  <td className="px-6 py-4 text-gray-500">{client.company ?? '—'}</td>
-                  <td className="px-6 py-4 text-right">
-                    <Link
-                      href={`/clients/${client.id}/edit`}
-                      className="text-xs font-medium text-brand hover:text-brand-dark"
-                    >
-                      Edit
-                    </Link>
-                  </td>
+            <table className="w-full text-sm min-w-[480px]">
+              <thead>
+                <tr className="border-b border-gray-100 bg-gray-50">
+                  {['Name', 'Company', 'Email'].map((h) => (
+                    <th key={h} className="text-left px-6 py-3 text-xs font-medium text-gray-500 uppercase tracking-wide">
+                      {h}
+                    </th>
+                  ))}
+                  <th className="px-6 py-3" />
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {clients.map((client) => (
+                  <tr key={client.id} className="border-b border-gray-50 hover:bg-gray-50">
+                    <td className="px-6 py-4 font-medium text-gray-900">{client.name}</td>
+                    <td className="px-6 py-4 text-gray-500">{client.company || '—'}</td>
+                    <td className="px-6 py-4 text-gray-600">{client.email || '—'}</td>
+                    <td className="px-6 py-4 text-right">
+                      <Link href={`/clients/${client.id}/edit`} className="text-xs font-medium text-brand hover:text-brand-dark">
+                        Edit
+                      </Link>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
         </div>
       )}

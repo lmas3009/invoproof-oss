@@ -1,40 +1,13 @@
 import Link from 'next/link'
-import { redirect } from 'next/navigation'
-import { createClient } from '@/lib/supabase/server'
-import { decrypt } from '@/lib/crypto'
+import { listInvoices, getSettings } from '@/lib/data'
+import { formatMoney } from '@/lib/format'
 
-const STATUS_COLORS: Record<string, string> = {
-  draft: 'bg-gray-100 text-gray-600',
-  sent: 'bg-blue-100 text-blue-700',
-  viewed: 'bg-brand-light text-brand',
-  under_review: 'bg-amber-100 text-amber-700',
-  paid: 'bg-green-100 text-green-700',
-  review_requested: 'bg-yellow-100 text-yellow-700',
-  review_received: 'bg-emerald-100 text-emerald-700',
-}
+export const metadata = { title: 'Invoices' }
 
-const STATUS_LABELS: Record<string, string> = {
-  draft: 'Draft',
-  sent: 'Sent',
-  viewed: 'Viewed',
-  under_review: 'Under Review',
-  paid: 'Paid',
-  review_requested: 'Review Requested',
-  review_received: 'Review Received',
-}
-
-export default async function InvoicesPage() {
-  const supabase = await createClient()
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
-  if (!user) redirect('/login')
-
-  const { data: invoices } = await supabase
-    .from('invoices')
-    .select('id, invoice_number, status, total_amount, currency, issue_date, clients(name)')
-    .eq('user_id', user.id)
-    .order('created_at', { ascending: false })
+export default function InvoicesPage() {
+  const invoices = listInvoices()
+  const settings = getSettings()
+  const hasDetails = Boolean(settings.name || settings.business_name)
 
   return (
     <div className="p-4 sm:p-8 max-w-5xl">
@@ -48,7 +21,16 @@ export default async function InvoicesPage() {
         </Link>
       </div>
 
-      {!invoices?.length ? (
+      {!hasDetails && (
+        <div className="mb-6 bg-brand-hover border border-brand-light rounded-lg px-4 py-3 text-sm text-brand flex flex-wrap items-center justify-between gap-2">
+          <span>Add your name and business details so they appear on your invoices.</span>
+          <Link href="/settings" className="font-semibold hover:underline whitespace-nowrap">
+            Go to Settings →
+          </Link>
+        </div>
+      )}
+
+      {invoices.length === 0 ? (
         <div className="bg-white rounded-xl border border-gray-200 p-8 text-center">
           <p className="text-gray-400 text-sm">
             No invoices yet.{' '}
@@ -60,61 +42,33 @@ export default async function InvoicesPage() {
       ) : (
         <div className="bg-white rounded-xl border border-gray-200 overflow-hidden">
           <div className="overflow-x-auto">
-          <table className="w-full text-sm min-w-[560px]">
-            <thead>
-              <tr className="border-b border-gray-100 bg-gray-50">
-                <th className="text-left px-6 py-3 text-xs font-medium text-gray-500 uppercase tracking-wide">
-                  Invoice #
-                </th>
-                <th className="text-left px-6 py-3 text-xs font-medium text-gray-500 uppercase tracking-wide">
-                  Client
-                </th>
-                <th className="text-left px-6 py-3 text-xs font-medium text-gray-500 uppercase tracking-wide">
-                  Date
-                </th>
-                <th className="text-right px-6 py-3 text-xs font-medium text-gray-500 uppercase tracking-wide">
-                  Amount
-                </th>
-                <th className="text-left px-6 py-3 text-xs font-medium text-gray-500 uppercase tracking-wide">
-                  Status
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {invoices.map((invoice) => {
-                const rawClient = invoice.clients
-                const rawClientObj = (Array.isArray(rawClient) ? rawClient[0] : rawClient) as { name: string } | null
-                const clientName = rawClientObj?.name ? decrypt(rawClientObj.name) : '—'
-                return (
-                  <tr
-                    key={invoice.id}
-                    className="border-b border-gray-50 hover:bg-gray-50 transition-colors"
-                  >
+            <table className="w-full text-sm min-w-[560px]">
+              <thead>
+                <tr className="border-b border-gray-100 bg-gray-50">
+                  {['Invoice #', 'Client', 'Subject', 'Date'].map((h) => (
+                    <th key={h} className="text-left px-6 py-3 text-xs font-medium text-gray-500 uppercase tracking-wide">
+                      {h}
+                    </th>
+                  ))}
+                  <th className="text-right px-6 py-3 text-xs font-medium text-gray-500 uppercase tracking-wide">Amount</th>
+                </tr>
+              </thead>
+              <tbody>
+                {invoices.map((invoice) => (
+                  <tr key={invoice.id} className="border-b border-gray-50 hover:bg-gray-50 transition-colors">
                     <td className="px-6 py-4">
-                      <Link
-                        href={`/invoices/${invoice.id}`}
-                        className="font-medium text-brand hover:underline"
-                      >
+                      <Link href={`/invoices/${invoice.id}`} className="font-medium text-brand hover:underline">
                         {invoice.invoice_number}
                       </Link>
                     </td>
-                    <td className="px-6 py-4 text-gray-700">{clientName}</td>
+                    <td className="px-6 py-4 text-gray-700">{invoice.client_name}</td>
+                    <td className="px-6 py-4 text-gray-500">{invoice.subject ?? '—'}</td>
                     <td className="px-6 py-4 text-gray-500">{invoice.issue_date}</td>
-                    <td className="px-6 py-4 text-right font-medium">
-                      {invoice.currency === 'INR' ? '₹' : '$'}{Number(invoice.total_amount).toFixed(2)}
-                    </td>
-                    <td className="px-6 py-4">
-                      <span
-                        className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${STATUS_COLORS[invoice.status] ?? 'bg-gray-100 text-gray-600'}`}
-                      >
-                        {STATUS_LABELS[invoice.status] ?? invoice.status}
-                      </span>
-                    </td>
+                    <td className="px-6 py-4 text-right font-medium">{formatMoney(invoice.total_amount, invoice.currency)}</td>
                   </tr>
-                )
-              })}
-            </tbody>
-          </table>
+                ))}
+              </tbody>
+            </table>
           </div>
         </div>
       )}

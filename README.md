@@ -1,69 +1,62 @@
-# InvoProof
+# InvoProof (open source)
 
-Invoicing + social proof for independent professionals. Create invoices, send them to clients, collect payment confirmations and verified reviews, then publish case studies on a public profile page.
+A simple invoice generator that runs on your own computer. Add your clients, create invoices, and download them as PDFs.
 
-**Two ways to use it:**
+- **No account, no login, no payments.** Just run it.
+- **Your data stays on your machine** in a single SQLite file. Nothing is sent anywhere.
+- **Nothing to set up:** no database server, no API keys, no environment variables.
 
-- **Hosted:** sign up at [invoproof.com](https://www.invoproof.com). Free for 3 invoices, Pro for unlimited.
-- **Self-hosted:** run your own copy from this repo, free and unlimited, under the [MIT license](./LICENSE). See [Self-hosting](#self-hosting) below.
+> Want reviews, client payment confirmations, and a public portfolio too? That's the hosted version at [invoproof.com](https://www.invoproof.com).
 
-## Stack
+## Features
 
-- **Next.js 16** (App Router). Note the renamed middleware convention: `src/proxy.ts`, not `middleware.ts`.
-- **Supabase**: Postgres + Auth (Google OAuth only)
-- **Tailwind CSS v4**
-- **Resend**: transactional email
-- **Polar.sh**: optional Pro plan billing (no Stripe)
-- **@react-pdf/renderer**: invoice PDFs
+- Clients: name, company, email, address
+- Invoices: line items (with qty and unit price, or a flat amount), subject, issue and due dates, USD or INR, plus optional notes, terms, additional info, and contact details
+- Automatic invoice numbering (`INV-2026-001`, `INV-2026-002`, …)
+- One-click PDF download
+- Settings for your own name, business, and address, shown on every PDF
 
-For conventions and the security model, see **[CONTRIBUTING.md](./CONTRIBUTING.md)**.
+## Requirements
 
-## Self-hosting
+- [Node.js](https://nodejs.org) **22.13 or newer** (it uses Node's built-in SQLite)
 
-You need: Node.js 20+, a [Supabase](https://supabase.com) project (the free tier works), a [Resend](https://resend.com) account with a verified sending domain, and a Google Cloud OAuth client.
+## Run it
 
-1. **Clone and install**
-   ```bash
-   git clone https://github.com/lmas3009/invoproof-oss.git
-   cd invoproof-oss
-   npm install
-   ```
+```bash
+git clone https://github.com/lmas3009/invoproof-oss.git
+cd invoproof-oss
+npm install
+npm run build
+npm start
+```
 
-2. **Configure environment**
-   ```bash
-   cp .env.example .env.local
-   ```
-   Fill in the required values. Every variable is documented inline in [`.env.example`](./.env.example). Generate `ENCRYPTION_KEY` with:
-   ```bash
-   node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
-   ```
-   Back this key up. Client records can't be decrypted without it.
+Open **http://127.0.0.1:3000**. Start in **Settings** to add your details, then add a client and create your first invoice.
 
-3. **Set up the database** in the Supabase SQL editor:
-   - New project: run `supabase/schema.sql`.
-   - Upgrading an existing database: apply every file in `supabase/migrations/` **in order**.
+For development with hot reload, use `npm run dev` instead of build + start.
 
-4. **Enable Google sign-in**: in Supabase, go to Authentication → Providers → Google and add your Google OAuth client ID and secret. In Google Cloud, the authorized redirect URI is `https://<project>.supabase.co/auth/v1/callback`. Then add `<NEXT_PUBLIC_APP_URL>/api/auth/callback` under Supabase → Authentication → URL Configuration → Redirect URLs.
+## Your data
 
-5. **Run**
-   ```bash
-   npm run dev      # http://localhost:3000
-   # or for production:
-   npm run build && npm start
-   ```
-   It deploys to Vercel or any host that runs Next.js. Set `NEXT_PUBLIC_APP_URL` to your public URL, because every link in outgoing emails is built from it.
+Everything is stored in `data/invoproof.db`, created automatically on first run.
 
-### Billing is off by default
+- **Back up:** copy that file (with the app stopped).
+- **Move to another computer:** copy the file into the same place there.
+- **Use a different location:** set `INVOPROOF_DB_PATH`, e.g. `INVOPROOF_DB_PATH=/path/to/invoices.db npm start`.
 
-With no Polar variables set, **every user gets unlimited invoices and case studies**, upgrade prompts are hidden, and `/api/checkout` and `/api/webhooks/polar` return 404. To charge your own users, fill in the Polar variables in `.env.local` and register `<NEXT_PUBLIC_APP_URL>/api/webhooks/polar` as the webhook endpoint in your Polar dashboard. Billing only turns on when the access token, webhook secret, and at least one product ID are all set.
+The `data/` folder is gitignored, so your invoices are never committed by accident.
 
-Analytics (GA4, Google Ads), Google Search Console verification, and Crisp chat are also optional and each one is off unless its variable is set.
+## Privacy and security
+
+There's no login, so the app relies on being reachable **only from your own computer**. `npm run dev` and `npm start` listen on `127.0.0.1`, which other devices on your network can't connect to.
+
+**Don't** expose it to the internet or your local network (for example by changing `-H 127.0.0.1` to `0.0.0.0`, port-forwarding, or a tunnel). Anyone who can reach it can read and change all your invoices.
+
+## Tech
+
+[Next.js 16](https://nextjs.org) (App Router, server actions), React 19, Tailwind CSS v4, `node:sqlite`, and [@react-pdf/renderer](https://react-pdf.org) for PDFs, generated in your browser.
 
 ## Contributing
 
-Issues and pull requests are welcome. Please read [CONTRIBUTING.md](./CONTRIBUTING.md) first. It covers local setup and the security rules every change needs to follow.
-
-Found a security issue? Please report it privately. See [SECURITY.md](./SECURITY.md).
+Issues and pull requests are welcome. See [CONTRIBUTING.md](./CONTRIBUTING.md).
 
 ## License
 
